@@ -57,6 +57,22 @@ Two display modes for portfolio items:
 
 POST handler using `mb_send_mail()`. Sends to `sawa.designers.office@gmail.com` from `info@sawa-works-design.com` (Xserver mail). Includes input sanitization and header injection prevention.
 
+### Security (実装済み)
+
+1. **Google reCAPTCHA v3** — ボットスパム防止（スコア閾値: 0.5）
+2. **CSRFトークン** — `csrf-token.php` でセッションベースのトークンを発行・検証
+3. **セキュリティヘッダー** — `.htaccess` で X-Content-Type-Options, X-Frame-Options, CSP 等を設定
+4. **レート制限** — 同一IPからの送信を60秒間隔に制限（ファイルベース）
+5. **入力値バリデーション強化** — 名前100文字/本文5000文字制限、電話番号形式チェック
+6. **ハニーポット** — 不可視フィールド `website` でボット検知
+7. **送信ログ** — `logs/contact.log` に送信履歴を記録（`.htaccess` でWebアクセス拒否）
+
+### Security Files
+
+- `.htaccess` — セキュリティヘッダー + ディレクトリ一覧無効化 + 機密ファイルアクセス拒否
+- `csrf-token.php` — CSRFトークン生成エンドポイント（セッション使用）
+- `logs/.htaccess` — ログディレクトリへのWebアクセス拒否
+
 ## Conventions
 
 - Fonts: "Zen Maru Gothic" (Google Fonts) for body, "madre-script" (Adobe Fonts) for decorative headings
@@ -64,3 +80,22 @@ POST handler using `mb_send_mail()`. Sends to `sawa.designers.office@gmail.com` 
 - The `.name-it` class applies italic to the "IT" in brand name
 - All scroll-animated elements use the `.fade-in` class
 - Works page uses `.works__category` headings to separate "Web Design" and "App Development" sections
+
+## 作業履歴
+
+### 2026-09-22: セキュリティ強化 + UI修正 + 画像差し替え
+
+**セキュリティ対策（5項目）**
+- `contact.html` / `contact.php`: Google reCAPTCHA v3 導入（サイトキー・シークレットキー設定済み）
+- `csrf-token.php`（新規）: セッションベースCSRFトークン生成
+- `contact.html` / `contact.php`: CSRFトークン検証 + ハニーポットフィールド追加
+- `.htaccess`（新規）: セキュリティヘッダー（CSP, X-Frame-Options 等）+ ディレクトリ一覧無効化
+- `contact.php`: レート制限（60秒）+ 入力値バリデーション強化 + 送信ログ記録
+- `logs/.htaccess`（新規）: ログへのWebアクセス拒否
+
+**UI修正**
+- `index.html`: Home のお問い合わせフォーム → 「お問い合わせはこちら」ボタン（contact.html へリンク）に置き換え
+- `contact.php`: ブランド名を「Sawa IT Create Partner」に統一、ナビに price リンク追加
+
+**画像差し替え**
+- `images/dmm_claude_code_master.png`: DMM生成AIキャンプ Claude Code マスターゼミ修了証書の画像に更新

@@ -1,13 +1,18 @@
 <?php
 declare(strict_types=1);
+session_start();
 
 mb_language('Japanese');
 mb_internal_encoding('UTF-8');
 
 /* ===== 設定 ===== */
-const MAIL_TO      = 'sawa.designers.office@gmail.com';
-const MAIL_FROM    = 'info@sawa-works-design.com'; // ← エックスサーバーで作成したメールアドレスに変更
-const MAIL_SUBJECT = '【お問い合わせ】sawa web design';
+const MAIL_TO              = 'sawa.designers.office@gmail.com';
+const MAIL_FROM            = 'info@sawa-works-design.com';
+const MAIL_SUBJECT         = '【お問い合わせ】sawa web design';
+const RECAPTCHA_SECRET     = '6LcHfsgtAAAAAISzWjqy8066LM1M1kgg1vgOIRDS';
+const RECAPTCHA_THRESHOLD  = 0.5;
+const RATE_LIMIT_SECONDS   = 60;   // 同一IPからの送信間隔（秒）
+const LOG_DIR              = __DIR__ . '/logs';
 
 /* ===== ヘルパー ===== */
 function h(string $s): string
@@ -24,7 +29,7 @@ function render(string $title, string $heading, string $message, bool $ok): void
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
-  <title><?= h($title) ?> | sawa web design</title>
+  <title><?= h($title) ?> | Sawa IT Create Partner</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@300;400;700&display=swap" rel="stylesheet">
@@ -37,7 +42,7 @@ function render(string $title, string $heading, string $message, bool $ok): void
     <div class="header__inner">
       <a href="index.html" class="header-logo__inner">
         <img class="header-logo__img" src="./images/logo_sawaworks.svg" alt="ロゴ">
-        <span class="header-logo__text">sawa web design</span>
+        <span class="header-logo__text">Sawa <span class="name-it">IT</span> Create Partner</span>
       </a>
       <div class="c-hamburger"><span></span><span></span><span></span></div>
       <nav class="p-header__pc-nav">
@@ -45,6 +50,7 @@ function render(string $title, string $heading, string $message, bool $ok): void
           <li><a href="index.html" class="pc-nav__item">home</a></li>
           <li><a href="about.html" class="pc-nav__item">about</a></li>
           <li><a href="works.html" class="pc-nav__item">works</a></li>
+          <li><a href="price.html" class="pc-nav__item">price</a></li>
           <li><a href="contact.html" class="pc-nav__item">contact</a></li>
         </ul>
       </nav>
@@ -53,6 +59,7 @@ function render(string $title, string $heading, string $message, bool $ok): void
           <li><a href="index.html" class="sp-nav__item">home</a></li>
           <li><a href="about.html" class="sp-nav__item">about</a></li>
           <li><a href="works.html" class="sp-nav__item">works</a></li>
+          <li><a href="price.html" class="sp-nav__item">price</a></li>
           <li><a href="contact.html" class="sp-nav__item">contact</a></li>
         </ul>
       </nav>
@@ -80,17 +87,18 @@ function render(string $title, string $heading, string $message, bool $ok): void
     <div class="footer__inner">
       <div class="footer__logo-inner">
         <img class="footer__logo-img" src="./images/logo_sawaworks.svg" alt="ロゴ">
-        <span class="footer__logo">sawa web design</span>
+        <span class="footer__logo">Sawa <span class="name-it">IT</span> Create Partner</span>
       </div>
       <nav class="footer__nav">
         <ul class="footer__nav-items">
           <li><a href="index.html" class="footer__nav-item">home</a></li>
           <li><a href="about.html" class="footer__nav-item">about</a></li>
           <li><a href="works.html" class="footer__nav-item">works</a></li>
+          <li><a href="price.html" class="footer__nav-item">price</a></li>
           <li><a href="contact.html" class="footer__nav-item">contact</a></li>
         </ul>
       </nav>
-      <p class="footer__copyright">Copyright 2026 sawa web design</p>
+      <p class="footer__copyright">Copyright 2026 Sawa IT Create Partner</p>
     </div>
   </footer>
 
@@ -106,22 +114,76 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     exit;
 }
 
+/* ===== ハニーポット検証 ===== */
+if (!empty($_POST['website'])) {
+    render('送信エラー', 'send error', "不正なアクセスが検出されました。", false);
+}
+
+/* ===== CSRF トークン検証 ===== */
+$csrfToken   = $_POST['csrf_token'] ?? '';
+$sessionToken = $_SESSION['csrf_token'] ?? '';
+if ($csrfToken === '' || $sessionToken === '' || !hash_equals($sessionToken, $csrfToken)) {
+    render('送信エラー', 'send error', "不正なリクエストが検出されました。\nページを再読み込みして、再度お試しください。", false);
+}
+unset($_SESSION['csrf_token']); // トークン再利用防止
+
+/* ===== reCAPTCHA v3 検証 ===== */
+$recaptchaToken = $_POST['g-recaptcha-response'] ?? '';
+if ($recaptchaToken === '') {
+    render('送信エラー', 'send error', "不正なアクセスが検出されました。\nお手数ですが、再度お試しください。", false);
+}
+
+$recaptchaResponse = file_get_contents('https://www.google.com/recaptcha/api/siteverify?' . http_build_query([
+    'secret'   => RECAPTCHA_SECRET,
+    'response' => $recaptchaToken,
+    'remoteip' => $_SERVER['REMOTE_ADDR'] ?? '',
+]));
+
+$recaptchaResult = json_decode($recaptchaResponse, true);
+
+if (
+    !$recaptchaResult
+    || empty($recaptchaResult['success'])
+    || ($recaptchaResult['score'] ?? 0) < RECAPTCHA_THRESHOLD
+    || ($recaptchaResult['action'] ?? '') !== 'contact'
+) {
+    render('送信エラー', 'send error', "スパム判定により送信がブロックされました。\nお手数ですが、時間をおいて再度お試しください。", false);
+}
+
+/* ===== レート制限（同一IPの連続送信防止） ===== */
+$ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+$rateLimitFile = sys_get_temp_dir() . '/contact_rate_' . md5($ip);
+if (file_exists($rateLimitFile)) {
+    $lastSubmit = (int)file_get_contents($rateLimitFile);
+    if (time() - $lastSubmit < RATE_LIMIT_SECONDS) {
+        render('送信エラー', 'send error', "連続送信が検出されました。\n1分後に再度お試しください。", false);
+    }
+}
+file_put_contents($rateLimitFile, (string)time());
+
 /* ===== 入力取得 ===== */
 $name    = trim((string)($_POST['name'] ?? ''));
 $email   = trim((string)($_POST['email'] ?? ''));
 $tel     = trim((string)($_POST['tel'] ?? ''));
 $message = trim((string)($_POST['message'] ?? ''));
 
-/* ===== バリデーション ===== */
+/* ===== バリデーション（強化版） ===== */
 $errors = [];
 if ($name === '') {
     $errors[] = 'お名前をご入力ください。';
+} elseif (mb_strlen($name) > 100) {
+    $errors[] = 'お名前は100文字以内でご入力ください。';
 }
 if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
     $errors[] = '正しいメールアドレスをご入力ください。';
 }
+if ($tel !== '' && !preg_match('/\A[0-9\-+()\s]{0,20}\z/', $tel)) {
+    $errors[] = '電話番号の形式が正しくありません。';
+}
 if ($message === '') {
     $errors[] = 'お問い合わせ内容をご入力ください。';
+} elseif (mb_strlen($message) > 5000) {
+    $errors[] = 'お問い合わせ内容は5000文字以内でご入力ください。';
 }
 // ヘッダーインジェクション対策（改行を含む入力は拒否）
 foreach ([$name, $email, $tel] as $oneLine) {
@@ -157,6 +219,21 @@ $headers  = 'From: sawa web design <' . MAIL_FROM . '>' . "\r\n";
 $headers .= 'Reply-To: ' . $email . "\r\n";
 
 $sent = mb_send_mail(MAIL_TO, MAIL_SUBJECT, $body, $headers, '-f' . MAIL_FROM);
+
+/* ===== 送信ログ記録 ===== */
+if (!is_dir(LOG_DIR)) {
+    mkdir(LOG_DIR, 0700, true);
+}
+$logEntry = sprintf(
+    "[%s] IP=%s | Name=%s | Email=%s | Score=%.1f | Result=%s\n",
+    date('Y-m-d H:i:s'),
+    $ip,
+    $name,
+    $email,
+    $recaptchaResult['score'] ?? 0,
+    $sent ? 'OK' : 'FAIL'
+);
+file_put_contents(LOG_DIR . '/contact.log', $logEntry, FILE_APPEND | LOCK_EX);
 
 if ($sent) {
     render(

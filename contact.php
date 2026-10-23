@@ -1,5 +1,14 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/config.php';
+
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path'     => '/',
+    'secure'   => true,
+    'httponly' => true,
+    'samesite' => 'Strict',
+]);
 session_start();
 
 mb_language('Japanese');
@@ -9,7 +18,6 @@ mb_internal_encoding('UTF-8');
 const MAIL_TO              = 'sawa.designers.office@gmail.com';
 const MAIL_FROM            = 'info@sawa-works-design.com';
 const MAIL_SUBJECT         = '【お問い合わせ】sawa web design';
-const RECAPTCHA_SECRET     = '6LcHfsgtAAAAAISzWjqy8066LM1M1kgg1vgOIRDS';
 const RECAPTCHA_THRESHOLD  = 0.5;
 const RATE_LIMIT_SECONDS   = 60;   // 同一IPからの送信間隔（秒）
 const LOG_DIR              = __DIR__ . '/logs';
@@ -133,11 +141,16 @@ if ($recaptchaToken === '') {
     render('送信エラー', 'send error', "不正なアクセスが検出されました。\nお手数ですが、再度お試しください。", false);
 }
 
-$recaptchaResponse = file_get_contents('https://www.google.com/recaptcha/api/siteverify?' . http_build_query([
-    'secret'   => RECAPTCHA_SECRET,
-    'response' => $recaptchaToken,
-    'remoteip' => $_SERVER['REMOTE_ADDR'] ?? '',
-]));
+$recaptchaContext = stream_context_create(['http' => ['timeout' => 5]]);
+$recaptchaResponse = file_get_contents(
+    'https://www.google.com/recaptcha/api/siteverify?' . http_build_query([
+        'secret'   => RECAPTCHA_SECRET,
+        'response' => $recaptchaToken,
+        'remoteip' => $_SERVER['REMOTE_ADDR'] ?? '',
+    ]),
+    false,
+    $recaptchaContext
+);
 
 $recaptchaResult = json_decode($recaptchaResponse, true);
 

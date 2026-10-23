@@ -111,26 +111,6 @@
           </div>
           <button type="submit" class="contact-form__submit">送信</button>
         </form>
-        <script>
-          // CSRFトークンをページ読み込み時に取得
-          fetch('csrf-token.php', { credentials: 'same-origin' })
-            .then(function (r) { return r.json(); })
-            .then(function (data) {
-              document.getElementById('csrf_token').value = data.token;
-            });
-
-          // 送信時にreCAPTCHAトークン取得→送信
-          document.getElementById('contactForm').addEventListener('submit', function (e) {
-            e.preventDefault();
-            var form = this;
-            grecaptcha.ready(function () {
-              grecaptcha.execute('6LcHfsgtAAAAACM4RocAvWa7VefOXsvobRikOnYc', { action: 'contact' }).then(function (token) {
-                document.getElementById('g-recaptcha-response').value = token;
-                form.submit();
-              });
-            });
-          });
-        </script>
       </div>
     </div>
   </section>

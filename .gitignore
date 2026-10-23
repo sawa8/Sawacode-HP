@@ -5,3 +5,4 @@ input_text.txt
 about-article-*.md
 history/
 *.py
+config.php

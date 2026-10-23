@@ -142,6 +142,29 @@ document.addEventListener("DOMContentLoaded", function () {
   window.addEventListener('resize', updateIframeScales);
 
   // ========================================
+  // Contact Form (CSRF token + reCAPTCHA v3)
+  // ========================================
+  var contactForm = document.getElementById('contactForm');
+  if (contactForm) {
+    fetch('csrf-token.php', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        document.getElementById('csrf_token').value = data.token;
+      });
+
+    contactForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var form = this;
+      grecaptcha.ready(function () {
+        grecaptcha.execute('6LcHfsgtAAAAACM4RocAvWa7VefOXsvobRikOnYc', { action: 'contact' }).then(function (token) {
+          document.getElementById('g-recaptcha-response').value = token;
+          form.submit();
+        });
+      });
+    });
+  }
+
+  // ========================================
   // Hero Stars（星の生成）
   // ========================================
   generateStars();

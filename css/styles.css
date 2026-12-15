@@ -715,6 +715,20 @@ html.is-fixed {
   flex: 1;
 }
 
+.about__name {
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+  color: var(--color-text);
+}
+
+.about__name-en {
+  font-size: 0.85rem;
+  font-weight: 400;
+  margin-left: 0.8em;
+  color: var(--color-gray);
+}
+
 .about__intro {
   font-size: 1.1rem;
   line-height: 2;
